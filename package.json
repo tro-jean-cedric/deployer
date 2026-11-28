@@ -1,0 +1,48 @@
+{
+  "name": "@trojeancedric/deployer",
+  "version": "0.1.0",
+  "description": "Build Docker images, push them to GHCR, then pull and deploy any version on a VPS \u2014 from one interactive CLI",
+  "keywords": [
+    "docker",
+    "deploy",
+    "ghcr",
+    "github-packages",
+    "vps",
+    "docker-compose",
+    "buildx",
+    "cli",
+    "tui"
+  ],
+  "author": "trojeancedric",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18.17.0"
+  },
+  "bin": {
+    "deployer": "dist/deployer.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "examples"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx src/bin/deployer.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "tsup": "^8.4.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

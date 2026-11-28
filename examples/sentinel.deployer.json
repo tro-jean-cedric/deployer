@@ -1,0 +1,46 @@
+{
+  "name": "sentinel",
+  "repo": "tro-jean-cedric/sentinel",
+  "imagePrefix": "ghcr.io/tro-jean-cedric/sentinel",
+  "ref": "main",
+  "version": { "file": "app/package.json", "format": "{version}-{sha}" },
+  "platforms": ["linux/amd64"],
+  "pushLatest": true,
+  "images": {
+    "app":    { "context": "app",    "dockerfile": "app/Dockerfile",    "tagVar": "SUPERCHECK_VERSION" },
+    "worker": { "context": "worker", "dockerfile": "worker/Dockerfile", "tagVar": "WORKER_VERSION", "tagVarFallback": "SUPERCHECK_VERSION" },
+    "appium-runner": { "context": "worker/appium-runner", "dockerfile": "worker/appium-runner/Dockerfile", "service": false },
+    "docs":   { "context": "docs",   "dockerfile": "docs/Dockerfile",   "tagVar": "DOCS_VERSION", "tagVarFallback": "SUPERCHECK_VERSION" },
+    "appium-emulator": {
+      "context": "deploy/docker/appium",
+      "dockerfile": "deploy/docker/appium/emulator.Dockerfile",
+      "default": false,
+      "versioned": false,
+      "platforms": ["linux/amd64"],
+      "buildArgs": { "API_LEVEL": "34" },
+      "tags": ["api-{arg:API_LEVEL}"],
+      "service": false
+    }
+  },
+  "checks": [
+    { "name": "app: npm ci, tsc, lint, jest, build", "cwd": "app",
+      "run": "npm ci --prefer-offline --no-audit && npx tsc --noEmit && npm run lint -- --max-warnings 0 && NODE_ENV=test npm run test:cov -- --maxWorkers=2 && SKIP_ENV_VALIDATION=true npm run build" },
+    { "name": "worker: npm ci, tsc, jest, build", "cwd": "worker",
+      "run": "npm ci --prefer-offline --no-audit && npx tsc --noEmit && NODE_ENV=test npm run test:cov -- --maxWorkers=2 && npm run build" }
+  ],
+  "deploy": {
+    "composeFile": "docker-compose.yml",
+    "envFile": ".env",
+    "pull": "never",
+    "up": "all",
+    "postDeploy": [
+      { "name": "sandbox smoke test (pre-pulls the worker into K3s)", "run": "docker compose exec -T -w /worker worker node - < sandbox-smoke.js" }
+    ]
+  },
+  "remote": {
+    "host": "10.12.14.104",
+    "user": "cedric.tro",
+    "identityFile": "~/.ssh/sentinel_vps",
+    "dir": "~/sentinel"
+  }
+}
