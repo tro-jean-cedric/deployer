@@ -15,6 +15,14 @@
   ],
   "author": "trojeancedric",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tro-jean-cedric/deployer.git"
+  },
+  "homepage": "https://github.com/tro-jean-cedric/deployer#readme",
+  "bugs": {
+    "url": "https://github.com/tro-jean-cedric/deployer/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=18.17.0"
