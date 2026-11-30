@@ -15,8 +15,8 @@ npm run build                # tsup → dist/deployer.js (single ESM file, sheba
 ## Layout
 
 - `src/bin/deployer.ts` — entry: command table, help, the single error handler (DeployerError → exit code)
-- `src/cli/` — tiny argv parser and the scripted commands (stdout = data, stderr = progress)
-- `src/core/` — everything real: `config` (schema + defaults, hand-validated), `build` (git archive → buildx --push), `deploy` (lock → pull → .env → compose up → checks → auto-rollback → history), `registry` (GitHub Packages API, Registry v2 fallback), `remote` (ssh/scp), `envfile`, `docker`, `git`, `init`
+- `src/cli/` — tiny argv parser and the scripted commands (stdout = data, stderr = progress); `setup.ts` is the `deployer setup` wizard, with line-by-line questions from `prompt.ts` (readline on stderr, hidden input for tokens)
+- `src/core/` — everything real: `config` (schema + defaults, hand-validated), `build` (git archive → buildx --push), `deploy` (lock → pull → .env → compose up → checks → auto-rollback → history), `registry` (GitHub Packages API, Registry v2 fallback), `remote` (ssh/scp), `setup` (prompt-free pieces of the setup wizard: ssh test, server probe, token checks, server-side registry login, pull test), `envfile`, `docker`, `git`, `init`
 - `src/tui/` — dependency-free UI engine copied from the Sentinel CLI (`ansi`, `input`, `app`, `widgets`) plus `screens/`; `backend.ts` lets every deploy screen work locally or over ssh
 
 ## Rules

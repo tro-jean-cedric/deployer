@@ -136,6 +136,28 @@ async function bearerFor(repository: string, creds: Credentials | undefined): Pr
   return body.token ?? body.access_token
 }
 
+export type PullAccess = 'ok' | 'denied' | 'missing'
+
+/**
+ * Can these credentials pull `repository`? "missing": the login works but the image is not
+ * published yet (or this login cannot see it — registries answer 404 for both).
+ */
+export async function pullAccess(repository: string, creds: Credentials): Promise<PullAccess> {
+  let bearer: string | undefined
+  try {
+    bearer = await bearerFor(repository, creds)
+  } catch {
+    return 'denied'
+  }
+  const headers: Record<string, string> = { 'User-Agent': UA }
+  if (bearer) headers.Authorization = `Bearer ${bearer}`
+  else headers.Authorization = `Basic ${Buffer.from(`${creds.username}:${creds.secret}`).toString('base64')}`
+  const res = await fetch(`${registryBase(registryOf(repository))}/v2/${repoPath(repository)}/tags/list`, { headers, signal: AbortSignal.timeout(15_000) })
+  if (res.ok) return 'ok'
+  if (res.status === 404) return 'missing'
+  return 'denied'
+}
+
 async function listFromRegistry(repository: string): Promise<ImageVersion[]> {
   const registry = registryOf(repository)
   let creds = await dockerCredentials(registry)

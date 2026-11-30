@@ -35,5 +35,10 @@ export async function launch(configPath?: string): Promise<void> {
   } finally {
     app.exit()
   }
+  if (ctx.then === 'setup') {
+    const { cmdSetup } = await import('../cli/setup.js')
+    await cmdSetup({ positionals: [], flags: configPath ? { config: configPath } : {} })
+    return
+  }
   process.stderr.write(`${gradient('▲ deployer', brandGradient)}  bye.\n`)
 }

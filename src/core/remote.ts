@@ -13,13 +13,13 @@ import type { Project } from './project.js'
  * itself — this is only a remote control.
  */
 
-type Remote = NonNullable<Config['remote']>
+export type Remote = NonNullable<Config['remote']>
 
-function target(remote: Remote): string {
+export function target(remote: Pick<Remote, 'host' | 'user'>): string {
   return remote.user ? `${remote.user}@${remote.host}` : remote.host
 }
 
-function commonOpts(remote: Remote): string[] {
+export function commonOpts(remote: Pick<Remote, 'identityFile' | 'sshArgs'>): string[] {
   const opts = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15']
   // A key named explicitly must be the one offered: with many keys loaded the
   // server can hang up with "Too many authentication failures" first.
@@ -27,14 +27,24 @@ function commonOpts(remote: Remote): string[] {
   return [...opts, ...(remote.sshArgs ?? [])]
 }
 
-export function sshArgs(remote: Remote, command: string): string[] {
+export function sshArgs(remote: Pick<Remote, 'host' | 'user' | 'port' | 'identityFile' | 'sshArgs'>, command: string): string[] {
   const args = commonOpts(remote)
   if (remote.port) args.push('-p', String(remote.port))
   return [...args, target(remote), command]
 }
 
+/**
+ * `DOCKER_CONFIG=…` for commands run in the deploy directory, so this project
+ * pulls with its own registry login (see RemoteConfig.dockerConfig).
+ */
+export function dockerConfigPrefix(remote: Pick<Remote, 'dockerConfig'>): string {
+  // `export`, not a `VAR=x cmd` prefix: `command` can be several commands
+  // (". ~/.nvm/nvm.sh && deployer") and a prefix only reaches the first one.
+  return remote.dockerConfig ? `export DOCKER_CONFIG=${remotePathExpr(remote.dockerConfig)} && ` : ''
+}
+
 export function remoteCommand(remote: Remote, deployerArgs: string[]): string {
-  return `cd ${remoteDirExpr(remote.dir)} && ${remote.command} ${deployerArgs.map(shellQuote).join(' ')}`
+  return `cd ${remoteDirExpr(remote.dir)} && ${dockerConfigPrefix(remote)}${remote.command} ${deployerArgs.map(shellQuote).join(' ')}`
 }
 
 /** Human-readable `ssh …` line, for printing after a build. */
@@ -98,8 +108,15 @@ export async function syncToRemote(project: Project, reporter: Reporter, signal?
   }
 }
 
-function remoteDirExpr(dir: string): string {
+export function remoteDirExpr(dir: string): string {
+  if (dir === '~') return '"$HOME"'
   return dir.startsWith('~/') ? `"$HOME"/${shellQuote(dir.slice(2))}` : shellQuote(dir)
+}
+
+/** A path for the remote shell, after `cd <dir>`: relative ones become absolute via $PWD. */
+export function remotePathExpr(path: string): string {
+  if (path === '~' || path.startsWith('~/') || path.startsWith('/')) return remoteDirExpr(path)
+  return `"$PWD"/${shellQuote(path.replace(/^\.\//, ''))}`
 }
 
 /** Run a read-only deployer command on the server and parse its JSON stdout. */

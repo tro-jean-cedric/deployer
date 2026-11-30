@@ -25,7 +25,14 @@ deployer               # interactive UI → Build & push
 deployer build         # builds every default image, tags <version>-<sha8> + latest, pushes
 ```
 
-**2. On the server**, in the directory holding your `docker-compose.yml` and `.env`:
+**2. Connect the server** — from the same repository:
+
+```bash
+deployer setup         # guided: repo, server, ssh, deployer + docker there, a read-only registry token
+deployer build --deploy
+```
+
+**Or by hand, on the server**, in the directory holding your `docker-compose.yml` and `.env`:
 
 ```bash
 echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin   # token with read:packages
@@ -36,6 +43,23 @@ deployer deploy latest --yes
 ```
 
 Copy `deployer.json` to the server once with `deployer sync` (see *remote* below), or by hand.
+
+## Setting up a server: `deployer setup`
+
+An interactive walk-through, run on your build machine. Run it again whenever something changes — the current values are the defaults.
+
+1. **Project** — finds `deployer.json` (or creates it like `deployer init`) and asks for the GitHub repository (`owner/name`, default: the `origin` remote).
+2. **Server** — host, ssh port and user, and how you log in: your usual ssh login, a key file, or a **password**. With a password, deployer creates a dedicated key (`~/.ssh/deployer_<project>`) and installs it with `ssh-copy-id`, which asks for the password once — deploys run ssh without prompts, so they need a key. It then connects (offering to trust a new host's key; a *changed* host key stops the setup).
+3. **Server software** — creates the deploy directory (default `/opt/<project>` for root, `~/<project>` otherwise) and checks docker, docker compose, Node ≥ 18.17 and deployer, including installs made with nvm. It offers to install deployer when Node is there.
+4. **Registry access** — prints a link that creates the right token, e.g.
+   `https://github.com/settings/tokens/new?scopes=read:packages&description=<project>-vps-ghcr-pull`,
+   and asks you to paste it (hidden). The token is checked with GitHub (classic, `read:packages`, warns about broader scopes) and against each image on ghcr.io, then `docker login` runs **on the server** into the project's own docker config (`remote.dockerConfig`, `.docker` in the deploy directory). The token travels over ssh's stdin, never on a command line, and the server's other docker logins are left alone.
+5. **Save and verify** — writes `deployer.json`, then pulls the newest image on the server, printing the command so you can run the same check yourself:
+   `ssh root@203.0.113.10 'docker --config /opt/shop/.docker pull ghcr.io/acme/shop/web:latest'`.
+   Offers `deployer sync`, and points at a `.env.example` if the server has no `.env` yet.
+6. **This machine** — checks that builds can push (`GHCR_TOKEN`, your `gh` login with `write:packages`, or a `docker login`).
+
+`deployer setup --check` runs every check without asking anything and exits 1 when the server is not ready — handy after a server rebuild or a token expiry. **Set up server** in the interactive UI starts the wizard.
 
 Your compose file selects each image's tag through a variable — that is what deployer moves:
 
@@ -60,6 +84,7 @@ Run `deployer` with no command. Arrows / `j` `k` move, Enter or a **click** sele
 | **Status** | the tag each image runs, container states, the last deploy. |
 | **History** | past deploys on that server; Enter re-deploys an exact set of tags. |
 | **Sync to server** | copies `deployer.json` and your compose file(s) to the server. |
+| **Set up server** | leaves the UI and runs `deployer setup`. |
 
 On the server the UI acts directly. On your build machine, if `deployer.json` has a `remote` section, the deploy screens drive the server over ssh (`deployer` must be installed there too).
 
@@ -74,6 +99,7 @@ deployer rollback                --yes
 deployer status                  --json
 deployer history                 --json
 deployer sync
+deployer setup                   --check
 deployer init                    --force
 global: -c/--config <file> (or $DEPLOYER_CONFIG), --help, --version
 ```
@@ -87,7 +113,7 @@ Exit codes: 0 success, 1 failure, 130 cancelled. Data goes to stdout (`--json`, 
 3. Exports **the committed tree** with `git archive` — uncommitted edits and local `node_modules` never reach an image.
 4. Computes the tag from `version.format` (default `{version}-{sha}`, version read from `version.file` *at that commit*).
 5. Optionally runs your `checks` against that exported tree (`--checks`).
-6. `docker buildx build --platform … --push` per image, with OCI labels (`source` links the GHCR package to the repo so it inherits its visibility, plus `revision`, `version`, `created`), tagged `:<tag>` and `:latest`.
+6. `docker buildx build --platform … --push` per image, with OCI labels (`revision`, `version`, `created`), tagged `:<tag>` and `:latest`. The `source` label **and** index annotation link the GHCR package to the repository, so it is listed under the repo's *Packages* and inherits its visibility and access. (buildx pushes an image index whenever it attaches provenance or builds several platforms, and GHCR reads the link from the index; a builder that pushes a single manifest gets a retry with the source on the manifest only.)
 
 Building on an Apple Silicon Mac for an x86 server: keep `"platforms": ["linux/amd64"]` and enable *Use Rosetta for x86_64/amd64 emulation* in Docker Desktop — it is many times faster than QEMU.
 
@@ -147,7 +173,8 @@ Building on an Apple Silicon Mac for an x86 server: keep `"platforms": ["linux/a
     "port": 22,
     "identityFile": "~/.ssh/deploy_key",      // also sets IdentitiesOnly=yes
     "dir": "~/shop",
-    "command": "deployer",                    // how to run deployer there
+    "command": "deployer",                    // how to run deployer there (setup writes the nvm form when needed)
+    "dockerConfig": ".docker",                // DOCKER_CONFIG for this project, inside "dir": its own registry login
     "files": [{ "from": "deploy/docker-compose.prod.yml", "to": "docker-compose.yml" }]
   }
 }

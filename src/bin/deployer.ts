@@ -84,6 +84,20 @@ const COMMANDS: Record<string, CommandDef> = {
     flags: {},
     run: async () => (await import('../cli/commands.js')).cmdSync,
   },
+  setup: {
+    summary: 'Connect this project to its server, step by step (ssh, deployer, registry token)',
+    usage: 'deployer setup [--check]',
+    details: [
+      '  Asks for the GitHub repository and the server (host, port, user, ssh key or',
+      '  password), checks ssh, docker and deployer there, stores a read-only registry',
+      '  token in the project\'s own docker config on the server, and proves it with a',
+      '  real pull. Run it again any time: current values are the defaults.',
+      '',
+      '  --check         run every check without asking anything (exit 1 if not ready)',
+    ].join('\n'),
+    flags: { check: {} },
+    run: async () => (await import('../cli/setup.js')).cmdSetup,
+  },
   init: {
     summary: 'Create a deployer.json from the Dockerfiles in this repository',
     usage: 'deployer init [--force]',

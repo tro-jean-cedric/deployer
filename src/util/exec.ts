@@ -59,6 +59,21 @@ export async function runOk(cmd: string, args: string[], opts: RunOptions = {}):
   return res.stdout.trim()
 }
 
+/**
+ * Run attached to the terminal (stdin/stdout/stderr inherited) — for commands that
+ * prompt the user themselves, like `ssh-copy-id` asking for a password. Never in the UI.
+ */
+export function interactive(cmd: string, args: string[]): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: 'inherit' })
+    child.on('error', (e: NodeJS.ErrnoException) => {
+      if (e.code === 'ENOENT') resolve(127)
+      else reject(e)
+    })
+    child.on('close', (code) => resolve(code ?? 1))
+  })
+}
+
 export interface StreamOptions extends RunOptions {
   /** Each complete output line, stdout and stderr interleaved. */
   onLine: (line: string, stream: 'stdout' | 'stderr') => void

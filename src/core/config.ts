@@ -74,6 +74,12 @@ export interface RemoteConfig {
   dir: string
   /** How to call deployer on the server. Default "deployer". */
   command?: string
+  /**
+   * Docker client config directory for this project on the server (DOCKER_CONFIG): keeps its
+   * registry login apart from the server's other apps. Relative paths are inside `dir`.
+   * `deployer setup` uses ".docker". Default: the server user's ~/.docker.
+   */
+  dockerConfig?: string
   /** Files copied to the server by `deployer sync`, relative to the repo root → relative to `dir`. */
   files?: Array<{ from: string; to?: string }>
 }
@@ -315,6 +321,10 @@ export function parseConfig(input: unknown, file: string): Config {
       const rdir = str(raw.remote.dir, 'remote.dir', false)
       if (raw.remote.files !== undefined && (!Array.isArray(raw.remote.files) || raw.remote.files.some((f) => !isObj(f) || typeof f.from !== 'string'))) {
         fail('remote.files', 'must be an array of { "from": "...", "to": "..." }')
+      }
+      str(raw.remote.dockerConfig, 'remote.dockerConfig')
+      if (raw.remote.port !== undefined && !(Number.isInteger(raw.remote.port) && raw.remote.port > 0 && raw.remote.port < 65536)) {
+        fail('remote.port', 'must be a port number (1-65535)')
       }
       if (host && rdir) remote = { ...raw.remote, host, dir: rdir, command: raw.remote.command ?? 'deployer' }
     }

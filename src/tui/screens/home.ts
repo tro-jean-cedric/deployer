@@ -24,6 +24,8 @@ export interface HomeContext {
   /** Why there is no project (no deployer.json, invalid config…). */
   problem?: string
   reload: () => Promise<void>
+  /** Set when the user leaves the UI to run the line-by-line `deployer setup` wizard. */
+  then?: 'setup'
 }
 
 export class HomeScreen implements Screen {
@@ -76,6 +78,7 @@ export class HomeScreen implements Screen {
     if (!p) {
       return [
         { label: 'Create deployer.json', icon: '✚', shortcut: 'i', description: 'detect the Dockerfiles in this repository', action: () => void this.init() },
+        this.setupItem('create deployer.json, then connect the server step by step'),
         { label: 'Quit', icon: '⏻', shortcut: 'q', action: () => this.app.exit() },
       ]
     }
@@ -143,8 +146,23 @@ export class HomeScreen implements Screen {
           run: (rep, signal) => syncToRemote(p, rep, signal),
         }),
       }] : []),
+      ...(p.canBuild ? [this.setupItem(p.config.remote ? `check or change ${p.config.remote.host}: ssh, deployer, registry token` : 'connect a server: ssh, deployer, registry token')] : []),
       { label: 'Quit', icon: '⏻', shortcut: 'q', action: () => this.app.exit() },
     ]
+  }
+
+  /** The wizard asks line-by-line questions, so it runs after the UI closes. */
+  private setupItem(description: string): MenuItem {
+    return {
+      label: 'Set up server',
+      icon: '⚙',
+      shortcut: 'u',
+      description,
+      action: () => {
+        this.ctx.then = 'setup'
+        this.app.exit()
+      },
+    }
   }
 
   private async init(): Promise<void> {
