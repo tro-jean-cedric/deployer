@@ -28,6 +28,11 @@ echo "==> Bumping version ($bump)"
 version=$(npm version "$bump" -m "release %s")
 echo "    $version (commit + tag created)"
 
+# Rebuild: tsup bakes package.json's version into dist at build time, and the
+# build above ran before the bump. Without this, dist reports the old version.
+echo "==> Rebuilding for $version"
+npm run build
+
 tries=0
 while :; do
   printf 'Authenticator code for npm: '
