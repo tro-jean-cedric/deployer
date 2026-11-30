@@ -118,10 +118,28 @@ export async function planBuild(project: Project, opts: BuildOptions = {}): Prom
   return { sha, ref, tag, images, pushLatest, tags }
 }
 
-export function buildxArgs(image: Image, plan: BuildPlan, src: string, repo: string | undefined, created: string): string[] {
+/**
+ * Where the `source` annotation goes. buildx pushes an OCI *index* whenever it adds an attestation
+ * (the default with Docker Desktop and the docker-container driver) or builds several platforms, and
+ * GHCR then reads the repository link from the index annotations, not from the image label.
+ * A single-manifest build rejects `index:` annotations, so the build falls back to "manifest".
+ */
+export type SourceAnnotation = 'index,manifest' | 'manifest'
+
+export const INDEX_ANNOTATION_UNSUPPORTED = 'index annotations not supported'
+
+export function buildxArgs(
+  image: Image, plan: BuildPlan, src: string, repo: string | undefined, created: string,
+  annotate: SourceAnnotation = 'index,manifest',
+): string[] {
   const args = ['buildx', 'build', '--platform', image.platforms.join(','), '--file', join(src, image.dockerfile)]
-  // `source` links the ghcr package to the repository, so it inherits its (private) visibility.
-  if (repo) args.push('--label', `org.opencontainers.image.source=https://github.com/${repo}`)
+  // `source` links the ghcr package to the repository (it shows under the repo's Packages and
+  // inherits its visibility and access): as a label for single-manifest images, as an annotation
+  // for the index buildx pushes with attestations or several platforms.
+  if (repo) {
+    const source = `org.opencontainers.image.source=https://github.com/${repo}`
+    args.push('--label', source, '--annotation', `${annotate}:${source}`)
+  }
   args.push(
     '--label', `org.opencontainers.image.revision=${plan.sha}`,
     '--label', `org.opencontainers.image.version=${plan.tag}`,
@@ -183,16 +201,32 @@ export async function build(project: Project, reporter: Reporter, opts: BuildOpt
 
     // 5. Build and push
     const created = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
+    let annotate: SourceAnnotation = 'index,manifest'
     for (const image of plan.images) {
       check()
       const t0 = Date.now()
-      const args = buildxArgs(image, plan, src, project.repo, created)
       reporter.step(`Building ${image.key} (${image.platforms.join(', ')})`)
       if (opts.dryRun) {
+        const args = buildxArgs(image, plan, src, project.repo, created, annotate)
         reporter.info(['docker', ...args].map((a) => shellQuote(a.replace(src, '<tree>'))).join(' '))
         continue
       }
-      const code = await stream('docker', args, { signal: opts.signal, onLine: (l) => reporter.output(l) })
+      let code = 1
+      for (;;) {
+        let indexRejected = false
+        const args = buildxArgs(image, plan, src, project.repo, created, annotate)
+        code = await stream('docker', args, {
+          signal: opts.signal,
+          onLine: (l) => {
+            if (l.includes(INDEX_ANNOTATION_UNSUPPORTED)) indexRejected = true
+            reporter.output(l)
+          },
+        })
+        if (code === 0 || !indexRejected || annotate === 'manifest') break
+        // Single-manifest output (no attestation, one platform): the label carries the link instead.
+        annotate = 'manifest'
+        reporter.info('This builder pushes single-manifest images: retrying with the source on the manifest only')
+      }
       if (code !== 0) throw new DeployerError(`Building ${image.key} failed (exit ${code})`)
       published.push(...plan.tags[image.key])
       reporter.success(`${image.key} pushed in ${formatSeconds((Date.now() - t0) / 1000)}`)
