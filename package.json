@@ -1,7 +1,7 @@
 {
   "name": "@trojeancedric/deployer",
-  "version": "0.1.0",
-  "description": "Build Docker images, push them to GHCR, then pull and deploy any version on a VPS \u2014 from one interactive CLI",
+  "version": "0.1.1",
+  "description": "Build Docker images, push them to GHCR, then pull and deploy any version on a VPS — from one interactive CLI",
   "keywords": [
     "docker",
     "deploy",
